@@ -1,0 +1,599 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>خريطة جامعة قنا الذكية - جامعة جنوب الوادي</title>
+    <!-- مكتبة OpenLayers -->
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/ol@v8.2.0/ol.css">
+    <!-- مكتبة أيقونات FontAwesome -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    
+    <style>
+        /* ==================== أنماط CSS ==================== */
+        :root {
+            --primary: #d81b60;
+            --secondary: #4a148c;
+            --accent: #ffc107;
+            --white: #ffffff;
+            --dark: #333333;
+            --font-main: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        }
+
+        body, html { 
+            margin: 0; padding: 0; 
+            height: 100%; width: 100%;
+            font-family: var(--font-main); 
+            overflow: hidden; 
+        }
+
+        #map { 
+            width: 100%; height: 100%; 
+            position: absolute; top: 0; left: 0; 
+            background-color: #f0f0f0;
+        }
+
+        /* الشريط العلوي */
+        .top-bar {
+            position: absolute; top: 20px; right: 20px; left: 20px;
+            z-index: 100; pointer-events: none;
+            display: flex; justify-content: space-between; align-items: center;
+            flex-wrap: wrap; gap: 10px;
+        }
+
+        .logo {
+            background: linear-gradient(135deg, var(--primary), var(--secondary));
+            color: white; padding: 10px 25px; border-radius: 30px;
+            font-weight: bold; box-shadow: 0 4px 15px rgba(0,0,0,0.3);
+            pointer-events: auto; display: flex; align-items: center; gap: 10px;
+            font-size: 1.1rem;
+            white-space: nowrap;
+        }
+
+        .search-box {
+            pointer-events: auto; background: white; padding: 5px;
+            border-radius: 30px; box-shadow: 0 4px 15px rgba(0,0,0,0.15);
+            display: flex; width: 300px; max-width: 100%;
+        }
+
+        .search-box input {
+            border: none; outline: none; padding: 10px 15px; width: 100%;
+            border-radius: 30px; font-family: inherit; font-size: 0.95rem;
+        }
+
+        .search-box button {
+            background: var(--primary); color: white; border: none;
+            width: 42px; height: 42px; border-radius: 50%; cursor: pointer;
+            transition: 0.3s; display: flex; align-items: center; justify-content: center;
+        }
+
+        .search-box button:hover { background: var(--secondary); transform: scale(1.05); }
+
+        /* القائمة الجانبية */
+        .sidebar {
+            position: absolute; top: 50%; right: 20px; transform: translateY(-50%);
+            display: flex; flex-direction: column; gap: 15px; z-index: 100;
+        }
+
+        .tool-btn {
+            width: 50px; height: 50px; border-radius: 50%; border: none;
+            background: white; color: var(--dark); font-size: 1.3rem;
+            cursor: pointer; box-shadow: 0 4px 12px rgba(0,0,0,0.2);
+            transition: all 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+            display: flex; align-items: center; justify-content: center;
+        }
+
+        .tool-btn:hover { color: var(--primary); transform: translateX(-5px) scale(1.1); }
+        .tool-btn.active { background: var(--primary); color: white; transform: translateX(-5px); }
+
+        /* قائمة الطبقات */
+        .layers-menu {
+            position: absolute; top: 100px; right: 85px;
+            background: white; padding: 20px; border-radius: 12px;
+            box-shadow: 0 5px 25px rgba(0,0,0,0.15); display: none;
+            width: 250px; z-index: 99; text-align: right;
+            transition: opacity 0.3s;
+            max-height: 70vh; overflow-y: auto; /* إضافة سكرول إذا كثرت الطبقات */
+        }
+
+        .layers-menu.show { display: block; animation: fadeIn 0.3s; }
+
+        .layers-menu h3 { 
+            margin-top: 0; color: var(--primary); font-size: 1.1rem; 
+            border-bottom: 2px solid #f0f0f0; padding-bottom: 10px; margin-bottom: 10px;
+        }
+        
+        .layers-menu label { 
+            display: flex; align-items: center; gap: 10px;
+            margin: 12px 0; cursor: pointer; font-size: 0.9rem; color: #555;
+        }
+
+        .layers-menu input[type="checkbox"], .layers-menu input[type="radio"] {
+            accent-color: var(--primary);
+            width: 16px; height: 16px;
+        }
+
+        /* Popup Styles */
+        .ol-popup {
+            position: absolute; background-color: white;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.3);
+            padding: 25px; border-radius: 15px; border: 1px solid #f0f0f0;
+            bottom: 45px; /* رفعنا النافذة لتكون فوق الدبوس */
+            left: -50%; transform: translateX(-50%); 
+            min-width: 320px;
+            display: none; 
+            animation: popIn 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+            z-index: 200;
+        }
+
+        .ol-popup:after, .ol-popup:before {
+            top: 100%; border: solid transparent; content: " ";
+            height: 0; width: 0; position: absolute; pointer-events: none;
+        }
+
+        .ol-popup:after { border-top-color: white; border-width: 10px; left: 50%; margin-left: -10px; }
+        .ol-popup:before { border-top-color: #cccccc; border-width: 11px; left: 50%; margin-left: -11px; }
+
+        .ol-popup-closer {
+            text-decoration: none; position: absolute; top: 15px; left: 15px;
+            color: #999; font-size: 1.2rem;
+            cursor: pointer;
+        }
+        .ol-popup-closer:hover { color: var(--primary); }
+
+        .popup-title { color: var(--primary); font-weight: bold; margin-bottom: 5px; font-size: 1.1rem; display: block; border-bottom: 1px solid #eee; padding-bottom: 8px; }
+        .popup-subtitle { font-size: 0.85rem; color: #888; margin-bottom: 10px; display: block; }
+        .popup-details { margin: 10px 0; font-size: 0.9rem; color: #444; background: #f9f9f9; padding: 10px; border-radius: 8px; }
+        .popup-row { display: flex; justify-content: space-between; margin-bottom: 5px; border-bottom: 1px dashed #eee; padding-bottom: 5px; }
+        .popup-row:last-child { border-bottom: none; }
+        .popup-label { font-weight: bold; color: #555; }
+
+        /* Measure Tooltip */
+        .ol-tooltip {
+            position: relative;
+            background: rgba(0, 0, 0, 0.7);
+            border-radius: 4px;
+            color: white;
+            padding: 4px 8px;
+            opacity: 0.7;
+            white-space: nowrap;
+            font-size: 12px;
+            cursor: default;
+            user-select: none;
+        }
+        .ol-tooltip-measure { opacity: 1; font-weight: bold; background: var(--secondary); border: 2px solid white; }
+        .ol-tooltip-static { background-color: var(--primary); color: white; border: 1px solid white; }
+
+        @keyframes popIn { 
+            from { opacity: 0; transform: scale(0.8) translateY(10px) translateX(-50%); } 
+            to { opacity: 1; transform: scale(1) translateY(0) translateX(-50%); } 
+        }
+
+        @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+
+        @media (max-width: 600px) {
+            .top-bar { flex-direction: column; align-items: stretch; }
+            .logo { justify-content: center; }
+            .search-box { width: 100%; }
+            .sidebar { bottom: 20px; top: auto; right: 50%; transform: translateX(50%); flex-direction: row; }
+            .layers-menu { right: 50%; transform: translateX(50%); bottom: 90px; top: auto; width: 85%; text-align: center; }
+            .layers-menu label { justify-content: flex-start; text-align: right; }
+        }
+    </style>
+</head>
+<body>
+
+    <div id="map"></div>
+
+    <div class="top-bar">
+        <div class="logo">
+            <i class="fas fa-university"></i> جامعة جنوب الوادي - قنا
+        </div>
+        <div class="search-box">
+            <input type="text" id="searchInput" placeholder="ابحث عن كلية، ساحة، مبنى...">
+            <button onclick="searchLocation()"><i class="fas fa-search"></i></button>
+        </div>
+    </div>
+
+    <div class="sidebar">
+        <button class="tool-btn active" id="btnIdentify" title="بيانات المعلم" onclick="activateTool('identify')"><i class="fas fa-map-marker-alt"></i></button>
+        <button class="tool-btn" id="btnMeasure" title="قياس المسافة" onclick="activateTool('measure')"><i class="fas fa-ruler-combined"></i></button>
+        <button class="tool-btn" id="btnLayers" title="الطبقات" onclick="toggleLayersMenu()"><i class="fas fa-layer-group"></i></button>
+        <button class="tool-btn" id="btnGPS" title="موقعي" onclick="locateUser()"><i class="fas fa-crosshairs"></i></button>
+        <button class="tool-btn" id="btnHome" title="الرئيسية" onclick="resetView()"><i class="fas fa-home"></i></button>
+    </div>
+
+    <!-- قائمة الطبقات -->
+    <div class="layers-menu" id="layersMenu">
+        <h3><i class="fas fa-map"></i> الطبقات</h3>
+        <div id="dynamicLayers">
+            <!-- سيتم إضافة مربعات الاختيار هنا تلقائياً بواسطة JS -->
+        </div>
+        <hr>
+        <h3><i class="fas fa-globe"></i> خريطة الأساس</h3>
+        <label><input type="radio" name="basemap" checked onchange="changeBaseMap('osm')"> خريطة الشوارع</label>
+        <label><input type="radio" name="basemap" onchange="changeBaseMap('sat')"> قمر صناعي</label>
+    </div>
+
+    <!-- النافذة المنبثقة -->
+    <div id="popup" class="ol-popup">
+        <a href="#" id="popup-closer" class="ol-popup-closer" onclick="closePopup()"><i class="fas fa-times"></i></a>
+        <div id="popup-content"></div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/ol@v8.2.0/dist/ol.js"></script>
+    
+    <script>
+        // ==================== 1. بيانات الجامعة الكاملة (CSV) ==================== //
+        
+        // تم دمج جميع البيانات من ملف Qena_Unversity.csv
+        const csvDataString = `ID;Latitude;Longitude;Name;Name_2;Status;Section;Details;Abstract;unversity;Details_2
+1;26.18498323;32.74901101;بوابة بيطري الجديدة;New Vet Gate;مكتمل;البوابات ;الفئة المستخدمة : عموم الجمهور;بوابة دخول وخروج;جامعة قنا;عدد الممرات (1)
+2;26.18261011;32.73959653;بوابة المزرعة الغربية;Western Farm Gate;مكتمل;البوابات ;الفئة المستخدمة : عموم الجمهور;بوابة دخول وخروج;جامعة قنا;عدد الممرات (1)
+3;26.1822234;32.74651129;بوابة إلكترونية ٥ التامين الصحي;Electronic Gateway 5: Health Insurance;مكتمل;البوابات ;الفئة المستخدمة : عموم الجمهور;بوابة دخول وخروج الكترونية;جامعة قنا;عدد الممرات (2)
+4;26.19964;32.73688;بوابة المستشفى ٣;Hospital Gate 3;مكتمل;البوابات ;الفئة المستخدمة : عموم الجمهور;بوابة دخول وخروج;جامعة قنا;عدد الممرات (1)
+5;26.19812;32.7363;بوابة المستشفي ١;Hospital Gate 1;مكتمل;البوابات ;الفئة المستخدمة : عموم الجمهور;بوابة دخول وخروج;جامعة قنا;عدد الممرات (1)
+6;26.19756772;32.73584386;بوابة الكترونية ١ طريق سفاجا;Electronic Gateway 1: Safaga Road;مكتمل;البوابات ;الفئة المستخدمة : عموم الجمهور;بوابة دخول وخروج الكترونية;جامعة قنا;عدد الممرات (2)
+7;26.18156632;32.74398145;بوابة الكترونية ٤ المساكن;Electronic Gateway 4: Housing;مكتمل;البوابات ;الفئة المستخدمة : عموم الجمهور;بوابة دخول وخروج;جامعة قنا;عدد الممرات (2)
+8;26.19838;32.73586;بوابة إلكترونية المستشفيات ٢;Electronic Gateway: University Hospitals 2;مكتمل;البوابات ;الفئة المستخدمة : عموم الجمهور;بوابة دخول وخروج الكترونية;جامعة قنا;عدد الممرات (2)
+9;26.19052152;32.74755917;بوابة الكترونية - مجمع المكتبات;Electronic Gateway - Library Complex;مكتمل;البوابات ;الفئة المستخدمة : عموم الجمهور;بوابة دخول وخروج الكترونية;جامعة قنا;عدد الممرات (2)
+10;26.18952544;32.75253972;بوابة الكترونية - كلية الهندسة;Electronic Gateway - Faculty of Engineering;مكتمل;البوابات ;الفئة المستخدمة : عموم الجمهور;بوابة دخول وخروج الكترونية;جامعة قنا;عدد الممرات (1)
+11;26.19083358;32.74788313;مبنى مجمع المكتبات;Library Complex Building;مكتمل;مباني ومنشآت أكاديمية وخدمية;المساحة الإجمالية (م²): 103;نسبة الإنجاز (%);جامعة قنا;تاريخ الانتهاء المتوقع/الفعلي
+12;26.19105923;32.74348341;مركز الابتكار;Innovation Center;مكتمل;مباني ومنشآت أكاديمية وخدمية;المساحة الإجمالية (م²): 108;نسبة الإنجاز (%);جامعة قنا;تاريخ الانتهاء المتوقع/الفعلي
+13;26.19366185;32.74854114;مبنى رئاسة الجامعة;The University Headquarters;مكتمل;مباني ومنشآت أكاديمية وخدمية;المساحة الإجمالية (م²): 210;نسبة الإنجاز (%);جامعة قنا;تاريخ الانتهاء المتوقع/الفعلي
+14;26.19304742;32.74304782;مبنى كلية التربية للطفولة المبكرة;College of Early Childhood Education Building;مكتمل;مباني ومنشآت أكاديمية وخدمية;المساحة الإجمالية (م²): 100;نسبة الإنجاز (%);جامعة قنا;تاريخ الانتهاء المتوقع/الفعلي
+15;26.19100876;32.74170118;مجمع طلاب علوم ١;Science Student Complex 1;مكتمل;مباني ومنشآت أكاديمية وخدمية;المساحة الإجمالية (م²):  83;نسبة الإنجاز (%);جامعة قنا;تاريخ الانتهاء المتوقع/الفعلي
+16;26.19115197;32.74237984;مجمع طلاب علوم ٢;Science Student Complex 2;مكتمل;مباني ومنشآت أكاديمية وخدمية;المساحة الإجمالية (م²):  83;نسبة الإنجاز (%);جامعة قنا;تاريخ الانتهاء المتوقع/الفعلي
+17;26.19096253;32.74424183;مجمع طلاب اداب ٣;Literature Student Complex 3;مكتمل;مباني ومنشآت أكاديمية وخدمية;المساحة الإجمالية (م²):  86;نسبة الإنجاز (%);جامعة قنا;تاريخ الانتهاء المتوقع/الفعلي
+18;26.19148809;32.74407759;محمع طلاب اداب ٤;Literature Student Complex 4;مكتمل;مباني ومنشآت أكاديمية وخدمية;المساحة الإجمالية (م²): 102;نسبة الإنجاز (%);جامعة قنا;تاريخ الانتهاء المتوقع/الفعلي
+19;26.19602;32.7385;نادي أعضاء هيئة التدريس;Faculty Club;قيد التطوير;مباني ومنشآت أكاديمية وخدمية;المساحة الإجمالية (م²):  440;نسبة الإنجاز (%);جامعة قنا;تاريخ الانتهاء المتوقع/الفعلي
+20;26.19155107;32.73958895;نادي الطالبات;Female Students Club;قيد الإنشاء;مباني ومنشآت أكاديمية وخدمية;المساحة الإجمالية (م²): 50;نسبة الإنجاز (%);جامعة قنا;تاريخ الانتهاء المتوقع/الفعلي
+21;26.20095107;32.74488382;واحة المرأة والطفل;Women and Children's Oasis;مكتمل;مباني ومنشآت أكاديمية وخدمية;المساحة الإجمالية (م²):  380;نسبة الإنجاز (%);جامعة قنا;تاريخ الانتهاء المتوقع/الفعلي
+22;26.19385;32.7408;دار ضيافة الجامعة ٢;University Guesthouse 2;قيد الإنشاء;مباني ومنشآت أكاديمية وخدمية;المساحة الإجمالية (م²): ;نسبة الإنجاز (%);جامعة قنا;تاريخ الانتهاء المتوقع/الفعلي
+23;26.19385;32.7408;دار ضيافة الجامعة ٣;University Guesthouse 3;قيد الإنشاء;مباني ومنشآت أكاديمية وخدمية;المساحة الإجمالية (م²): ;نسبة الإنجاز (%);جامعة قنا;تاريخ الانتهاء المتوقع/الفعلي
+24;26.19393967;32.74123142;دار ضيافة الجامعة ٤;University Guesthouse 4;قيد الإنشاء;مباني ومنشآت أكاديمية وخدمية;المساحة الإجمالية (م²): ;نسبة الإنجاز (%);جامعة قنا;تاريخ الانتهاء المتوقع/الفعلي
+25;26.18889699;32.74247024;فرع الشهر العقاري;Real Estate Registration Branch;مكتمل;مباني ومنشآت أكاديمية وخدمية;المساحة الإجمالية (م²): ;نسبة الإنجاز (%);جامعة قنا;تاريخ الانتهاء المتوقع/الفعلي
+26;26.18989806;32.74303517;مجمع الخدمات;Services Complex;قيد التطوير;مباني ومنشآت أكاديمية وخدمية;المساحة الإجمالية (م²): 75;نسبة الإنجاز (%);جامعة قنا;تاريخ الانتهاء المتوقع/الفعلي
+27;26.18726342;32.7480301;بيت الحيوان;Animal House;قيد الإنشاء;مباني ومنشآت أكاديمية وخدمية;المساحة الإجمالية (م²): ;نسبة الإنجاز (%);جامعة قنا;تاريخ الانتهاء المتوقع/الفعلي
+28;26.19822974;32.74484648;مبنى المطعم المركزي;Central Restaurant Building;مكتمل;مباني ومنشآت أكاديمية وخدمية;المساحة الإجمالية (م²): 140;نسبة الإنجاز (%);جامعة قنا;تاريخ الانتهاء المتوقع/الفعلي
+29;26.19638822;32.74189464;مبنى الجرارات والآليات;Tractor Building;قيد الإنشاء;مباني ومنشآت أكاديمية وخدمية;المساحة الإجمالية (م²): ;نسبة الإنجاز (%);جامعة قنا;تاريخ الانتهاء المتوقع/الفعلي
+30;26.19337515;32.74781776;ساحة الجامعة;University Square;مكتمل;ساحات وميادين ومساحات مفتوحة;النمط التصميمي;نسبة الإنجاز (%);جامعة قنا;السعة الاستيعابية
+31;26.19336227;32.74745254;ساحة المسرح الروماني;Roman Theater Square;مكتمل;ساحات وميادين ومساحات مفتوحة;النمط التصميمي;نسبة الإنجاز (%);جامعة قنا;السعة الاستيعابية
+32;26.19108438;32.74382225;ساحة مركز ذوي الهمم;People of Determination Center Square;مكتمل;ساحات وميادين ومساحات مفتوحة;النمط التصميمي;نسبة الإنجاز (%);جامعة قنا;السعة الاستيعابية
+33;26.19429568;32.74277214;ساحة الأنشطة الطلابية;Student Activities Square;قيد الإنشاء;ساحات وميادين ومساحات مفتوحة;النمط التصميمي;نسبة الإنجاز (%);جامعة قنا;السعة الاستيعابية
+34;26.19842046;32.74510556;ساحة المطعم المركزي;Central Restaurant Square;مكتمل;ساحات وميادين ومساحات مفتوحة;النمط التصميمي;نسبة الإنجاز (%);جامعة قنا;السعة الاستيعابية
+35;26.19595354;32.74063547;ساحة مجمع البحوث;Research Complex Square;مكتمل;ساحات وميادين ومساحات مفتوحة;النمط التصميمي;نسبة الإنجاز (%);جامعة قنا;السعة الاستيعابية
+36;26.18906548;32.74169439;ساحة سكن أعضاء هيئة التدريس;Faculty Housing Square;مكتمل;ساحات وميادين ومساحات مفتوحة;النمط التصميمي;نسبة الإنجاز (%);جامعة قنا;السعة الاستيعابية
+37;26.19507561;32.74203391;الحديقة النباتية التعليمية;Educational Botanical Garden;قيد الإنشاء;ساحات وميادين ومساحات مفتوحة;النمط التصميمي;نسبة الإنجاز (%);جامعة قنا;السعة الاستيعابية
+38;26.19172;32.74143;حديقة المسرح المكشوف;Open Theater Garden;مكتمل;ساحات وميادين ومساحات مفتوحة;النمط التصميمي;نسبة الإنجاز (%);جامعة قنا;السعة الاستيعابية
+39;26.1888797;32.74232957;حديقة الشهر العقاري;Real Estate Registry Garden;مكتمل;ساحات وميادين ومساحات مفتوحة;النمط التصميمي;نسبة الإنجاز (%);جامعة قنا;السعة الاستيعابية
+40;26.19254944;32.74109076;ميدان الكتاب;Book Square;مكتمل;ساحات وميادين ومساحات مفتوحة;النمط التصميمي;نسبة الإنجاز (%);جامعة قنا;السعة الاستيعابية
+41;26.1935542;32.74081133;ميدان النصب التذكاري لتأسيس جامعة قنا;Qena University Memorial Square;مكتمل;ساحات وميادين ومساحات مفتوحة;النمط التصميمي;نسبة الإنجاز (%);جامعة قنا;السعة الاستيعابية
+42;26.18805905;32.74225485;ميدان المسلة;Obelisk Square;مكتمل;ساحات وميادين ومساحات مفتوحة;النمط التصميمي;نسبة الإنجاز (%);جامعة قنا;السعة الاستيعابية
+43;26.1898025;32.74432976;ميدان ماعت ١;Maat Square 1;مكتمل;ساحات وميادين ومساحات مفتوحة;النمط التصميمي;نسبة الإنجاز (%);جامعة قنا;السعة الاستيعابية
+44;26.1834944;32.74345621;ميدان ماعت ٢;Maat Square 2;مكتمل;ساحات وميادين ومساحات مفتوحة;النمط التصميمي;نسبة الإنجاز (%);جامعة قنا;السعة الاستيعابية
+45;26.19060214;32.74721322;ميدان ماعت ٣;Maat Square 3;مكتمل;ساحات وميادين ومساحات مفتوحة;النمط التصميمي;نسبة الإنجاز (%);جامعة قنا;السعة الاستيعابية
+46;26.19588566;32.74314871;ميدان السلام;Peace Square;مكتمل;ساحات وميادين ومساحات مفتوحة;النمط التصميمي;نسبة الإنجاز (%);جامعة قنا;السعة الاستيعابية
+47;26.19649289;32.74584322;ميدان الفتاة / الأرادة;Girl's Square;مكتمل;ساحات وميادين ومساحات مفتوحة;النمط التصميمي;نسبة الإنجاز (%);جامعة قنا;السعة الاستيعابية
+48;26.19411458;32.74898836;ميدان العلم;Science Square;مكتمل;ساحات وميادين ومساحات مفتوحة;النمط التصميمي;نسبة الإنجاز (%);جامعة قنا;السعة الاستيعابية
+49;26.19294405;32.74391332;ميدان المفكر;Thinker Square;مكتمل;ساحات وميادين ومساحات مفتوحة;النمط التصميمي;نسبة الإنجاز (%);جامعة قنا;السعة الاستيعابية
+50;26.19284619;32.74351218;ميدان اللوتس;Lotus Square;مكتمل;ساحات وميادين ومساحات مفتوحة;النمط التصميمي;نسبة الإنجاز (%);جامعة قنا;السعة الاستيعابية
+51;26.19703092;32.74819905;ميدان الجامعة الأهلية;National University Square;مكتمل;ساحات وميادين ومساحات مفتوحة;النمط التصميمي;نسبة الإنجاز (%);جامعة قنا;السعة الاستيعابية
+52;26.19161546;32.74277487;منطقة انتظار طلاب علوم;Science Student Waiting Area;مكتمل;ساحات وميادين ومساحات مفتوحة;النمط التصميمي;نسبة الإنجاز (%);جامعة قنا;السعة الاستيعابية
+53;26.19324632;32.74218901;منطقة انتظار طلاب حاسبات;Computer Science Student Waiting Area;مكتمل;ساحات وميادين ومساحات مفتوحة;النمط التصميمي;نسبة الإنجاز (%);جامعة قنا;السعة الاستيعابية
+54;26.19922568;32.73990945;مظلة مرضى العيادات الخارجية;Outpatient Patient Shed;مكتمل;ساحات وميادين ومساحات مفتوحة;النمط التصميمي;نسبة الإنجاز (%);جامعة قنا;السعة الاستيعابية
+55;26.19376001;32.74906428;مظلتين خلف مبني رئاسة الجامعة;Two umbrellas behind the university presidency building;مكتمل;ساحات وميادين ومساحات مفتوحة;النمط التصميمي;نسبة الإنجاز (%);جامعة قنا;السعة الاستيعابية
+56;26.20116733;32.7470062;طريق الجامعة الاهلية;Ahlia University Road;مكتمل;البنية التحتية والمرافق;طول الطريق;حالة الرصف;جامعة قنا;عدد الحارات/ الممرات
+57;26.19307855;32.74759039;طريق ساحة الجامعة;University Square Road;مكتمل;البنية التحتية والمرافق;طول الطريق;حالة الرصف;جامعة قنا;عدد الحارات/ الممرات
+58;26.19312195;32.73888884;طريق المدينة الجامعية للطالبات (الطواريء);University City Road for Female Students (Emergency);مكتمل;البنية التحتية والمرافق;طول الطريق;حالة الرصف;جامعة قنا;عدد الحارات/ الممرات
+59;26.20007788;32.74516126;طريق المدينة الطبية;Medical City Road;مكتمل;البنية التحتية والمرافق;طول الطريق;حالة الرصف;جامعة قنا;عدد الحارات/ الممرات
+60;26.1960671;32.7410197;طريق ملحق العيادات - مجمع البحوث;Clinic Annex Road - Research Complex;مكتمل;البنية التحتية والمرافق;طول الطريق;حالة الرصف;جامعة قنا;عدد الحارات/ الممرات
+61;26.18559073;32.74305145;ارصفة الطريق رقم ١;Sidewalks of Road No. 1;مكتمل;البنية التحتية والمرافق;طول الطريق;حالة الرصف;جامعة قنا;عدد الحارات/ الممرات
+62;26.19660784;32.74227179;شارع التربية النوعية;Specific Education Street;مكتمل;البنية التحتية والمرافق;طول الطريق;حالة الرصف;جامعة قنا;عدد الحارات/ الممرات
+63;26.19584563;32.74035648;شارع البحوث;Research Street;مكتمل;البنية التحتية والمرافق;طول الطريق;حالة الرصف;جامعة قنا;عدد الحارات/ الممرات
+64;26.19821154;32.74185193;شارع المرزوقي;Marzouqi Street;مكتمل;البنية التحتية والمرافق;طول الطريق;حالة الرصف;جامعة قنا;عدد الحارات/ الممرات
+65;26.19800668;32.74469301;شارع المطعم المركزي;Central Restaurant Street;مكتمل;البنية التحتية والمرافق;طول الطريق;حالة الرصف;جامعة قنا;عدد الحارات/ الممرات
+66;26.19594512;32.73923386;الملعب المتعدد;Multi-Stadium;قيد الإنشاء;البنية التحتية والمرافق;طول الطريق;حالة الرصف;جامعة قنا;عدد الحارات/ الممرات
+67;26.19586853;32.7396344;ملعب كرة القدم;Football Stadium;مكتمل;البنية التحتية والمرافق;طول الطريق;حالة الرصف;جامعة قنا;عدد الحارات/ الممرات`;
+
+        function parseCSV(csvText) {
+            const lines = csvText.trim().split('\n');
+            const result = [];
+
+            for (let i = 1; i < lines.length; i++) {
+                const currentline = lines[i].split(';');
+                if (currentline.length < 2) continue;
+                
+                const obj = {};
+                // تعيين البيانات للأعمدة
+                obj.id = currentline[0];
+                obj.lat = parseFloat(currentline[1]);
+                obj.lon = parseFloat(currentline[2]);
+                obj.name = currentline[3] ? currentline[3].trim() : "غير معروف";
+                obj.name_en = currentline[4];
+                obj.status = currentline[5];
+                obj.section = currentline[6] ? currentline[6].trim() : "أخرى";
+                obj.details = currentline[7];
+                obj.abstract = currentline[8];
+                obj.details2 = currentline[10];
+
+                if (!isNaN(obj.lat) && !isNaN(obj.lon)) {
+                    result.push(obj);
+                }
+            }
+            return result;
+        }
+
+        const locations = parseCSV(csvDataString);
+
+        // ==================== 2. إعداد الخريطة ==================== //
+
+        // مركز الخريطة (متوسط إحداثيات الجامعة)
+        const QENA_COORDS = ol.proj.fromLonLat([32.742, 26.195]);
+        
+        // طبقات الخريطة
+        const osmLayer = new ol.layer.Tile({
+            source: new ol.source.OSM(),
+            visible: true,
+            properties: { name: 'osm' }
+        });
+
+        const satLayer = new ol.layer.Tile({
+            source: new ol.source.XYZ({
+                url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+                maxZoom: 19,
+                attributions: 'Esri, DigitalGlobe, GeoEye, Earthstar Geographics'
+            }),
+            visible: false,
+            properties: { name: 'sat' }
+        });
+
+        // ==================== 3. الستايل (دبوس Google Maps) ==================== //
+        
+        const pinIconSrc = 'data:image/svg+xml;charset=utf-8,%3Csvg xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22 width%3D%2230%22 height%3D%2245%22 viewBox%3D%220 0 30 45%22%3E%3Cpath fill%3D%22%23EA4335%22 d%3D%22M15 0C6.716 0 0 6.716 0 15c0 10.5 15 30 15 30s15-19.5 15-30c0-8.284-6.716-15-15-15z%22%2F%3E%3Ccircle cx%3D%2215%22 cy%3D%2215%22 r%3D%225%22 fill%3D%22%23960A0A%22%2F%3E%3C%2Fsvg%3E';
+
+        const googlePinStyle = new ol.style.Style({
+            image: new ol.style.Icon({
+                anchor: [0.5, 1], // نقطة الارتكاز في أسفل الدبوس
+                anchorXUnits: 'fraction',
+                anchorYUnits: 'fraction',
+                src: pinIconSrc,
+                scale: 1.0
+            }),
+            text: new ol.style.Text({
+                font: 'bold 11px Tajawal, sans-serif',
+                fill: new ol.style.Fill({ color: '#000' }),
+                stroke: new ol.style.Stroke({ color: '#fff', width: 3 }),
+                offsetY: 12 // وضع النص أسفل الدبوس
+            })
+        });
+
+        // ==================== 4. إنشاء المعالم وإنشاء القائمة ديناميكياً ==================== //
+
+        const vectorSource = new ol.source.Vector();
+        const uniqueSections = new Set(); // لتخزين الأقسام الفريدة لإنشاء القائمة
+
+        locations.forEach(loc => {
+            const feature = new ol.Feature({
+                geometry: new ol.geom.Point(ol.proj.fromLonLat([loc.lon, loc.lat])),
+                name: loc.name,
+                section: loc.section,
+                details: loc.details,
+                details2: loc.details2,
+                status: loc.status,
+                originalData: loc
+            });
+
+            const style = googlePinStyle.clone();
+            style.getText().setText(loc.name);
+            feature.setStyle(style);
+            
+            vectorSource.addFeatures([feature]);
+            
+            // جمع الأقسام الفريدة
+            if(loc.section) uniqueSections.add(loc.section);
+        });
+
+        const vectorLayer = new ol.layer.Vector({
+            source: vectorSource,
+            visible: true
+        });
+
+        // إنشاء عناصر القائمة الجانبية (Checkboxes) ديناميكياً
+        const dynamicLayersDiv = document.getElementById('dynamicLayers');
+        uniqueSections.forEach(section => {
+            const label = document.createElement('label');
+            label.innerHTML = `<input type="checkbox" checked onchange="toggleLayer('${section}', this.checked)"> ${section}`;
+            dynamicLayersDiv.appendChild(label);
+        });
+
+        // تهيئة الخريطة
+        const map = new ol.Map({
+            target: 'map',
+            layers: [osmLayer, satLayer, vectorLayer],
+            view: new ol.View({
+                center: QENA_COORDS,
+                zoom: 15,
+                maxZoom: 20,
+                minZoom: 13
+            }),
+            controls: ol.control.defaults.defaults({
+                zoom: false, attribution: false, rotate: false
+            })
+        });
+
+        // ==================== منطق التفاعل (Interactions) ==================== //
+
+        let currentTool = 'identify'; 
+        let draw;
+        let measureTooltipElement, measureTooltip;
+        
+        const popupContainer = document.getElementById('popup');
+        const popupContent = document.getElementById('popup-content');
+        const popupOverlay = new ol.Overlay({
+            element: popupContainer,
+            autoPan: { animation: { duration: 250 } }
+        });
+        map.addOverlay(popupOverlay);
+
+        function activateTool(toolName) {
+            currentTool = toolName;
+            document.querySelectorAll('.tool-btn').forEach(btn => btn.classList.remove('active'));
+            if(toolName === 'identify') document.getElementById('btnIdentify').classList.add('active');
+            if(toolName === 'measure') document.getElementById('btnMeasure').classList.add('active');
+
+            map.removeInteraction(draw);
+            closePopup();
+
+            if (toolName === 'measure') addInteraction();
+        }
+
+        // النقر لإظهار المعلومات
+        map.on('singleclick', function (evt) {
+            if (currentTool !== 'identify') return;
+
+            const feature = map.forEachFeatureAtPixel(evt.pixel, function (feature) {
+                return feature;
+            });
+
+            if (feature) {
+                const props = feature.getProperties();
+                const coord = evt.coordinate;
+                
+                popupContent.innerHTML = `
+                    <span class="popup-title">${props.name}</span>
+                    <span class="popup-subtitle">${props.section || ''} | ${props.status || ''}</span>
+                    <div class="popup-details">
+                        ${props.details ? `<div class="popup-row"><span class="popup-label">تفاصيل:</span> ${props.details}</div>` : ''}
+                        ${props.details2 ? `<div class="popup-row"><span class="popup-label">معلومات:</span> ${props.details2}</div>` : ''}
+                        ${props.originalData.name_en ? `<div class="popup-row" dir="ltr"><span class="popup-label">En:</span> ${props.originalData.name_en}</div>` : ''}
+                        ${props.originalData.abstract ? `<div class="popup-row"><span class="popup-label">ملخص:</span> ${props.originalData.abstract}</div>` : ''}
+                    </div>
+                `;
+                popupOverlay.setPosition(coord);
+            } else {
+                closePopup();
+            }
+        });
+
+        function closePopup() {
+            popupOverlay.setPosition(undefined);
+            document.getElementById('popup-closer').blur();
+            return false;
+        }
+
+        // البحث
+        function searchLocation() {
+            const query = document.getElementById('searchInput').value.toLowerCase();
+            if(!query) return;
+
+            let found = false;
+            vectorSource.getFeatures().forEach(feature => {
+                const name = feature.get('name');
+                if (name && name.includes(query)) {
+                    const coords = feature.getGeometry().getCoordinates();
+                    map.getView().animate({ center: coords, zoom: 19, duration: 1000 });
+                    setTimeout(() => {
+                        popupOverlay.setPosition(coords);
+                        // نفتح البوب اب لنفس العنصر الذي تم العثور عليه
+                        const props = feature.getProperties();
+                        popupContent.innerHTML = `<span class="popup-title">${props.name}</span><br>تم العثور عليه`;
+                    }, 1000);
+                    found = true;
+                }
+            });
+
+            if (!found) alert("لم يتم العثور على المكان.");
+        }
+
+        // تصفية الطبقات (تم تحديثها لتكون ديناميكية تماماً)
+        function toggleLayer(sectionName, isChecked) {
+            vectorSource.getFeatures().forEach(feature => {
+                const featureSection = feature.get('section');
+                if (featureSection === sectionName) {
+                    if (isChecked) {
+                        const style = googlePinStyle.clone();
+                        style.getText().setText(feature.get('name'));
+                        feature.setStyle(style);
+                    } else {
+                        feature.setStyle(new ol.style.Style(null)); // إخفاء
+                    }
+                }
+            });
+        }
+
+        // ==================== أدوات مساعدة ==================== //
+        function toggleLayersMenu() { document.getElementById('layersMenu').classList.toggle('show'); }
+        
+        function changeBaseMap(type) {
+            if (type === 'osm') { osmLayer.setVisible(true); satLayer.setVisible(false); }
+            else { osmLayer.setVisible(false); satLayer.setVisible(true); }
+        }
+
+        function locateUser() {
+            if (!navigator.geolocation) { alert("غير مدعوم"); return; }
+            navigator.geolocation.getCurrentPosition(function(pos) {
+                const coords = ol.proj.fromLonLat([pos.coords.longitude, pos.coords.latitude]);
+                map.getView().animate({ center: coords, zoom: 18, duration: 1000 });
+                // إضافة نقطة زرقاء لموقع المستخدم
+                const userFeat = new ol.Feature(new ol.geom.Point(coords));
+                userFeat.setStyle(new ol.style.Style({
+                    image: new ol.style.Circle({
+                        radius: 7,
+                        fill: new ol.style.Fill({color: '#4285F4'}),
+                        stroke: new ol.style.Stroke({color: '#fff', width: 2})
+                    })
+                }));
+                vectorSource.addFeature(userFeat);
+            });
+        }
+        
+        function resetView() {
+            map.getView().animate({ center: QENA_COORDS, zoom: 15, duration: 1000 });
+        }
+
+        // أداة القياس
+        function addInteraction() {
+            draw = new ol.interaction.Draw({
+                source: new ol.source.Vector(), type: 'LineString',
+                style: new ol.style.Style({
+                    stroke: new ol.style.Stroke({ color: '#ffc107', width: 3, lineDash: [10, 10] })
+                })
+            });
+            map.addInteraction(draw);
+            createMeasureTooltip();
+            draw.on('drawstart', function(evt) {
+                let sketch = evt.feature;
+                sketch.getGeometry().on('change', function(evt) {
+                    const geom = evt.target;
+                    const output = (Math.round(ol.sphere.getLength(geom)) > 100) ? 
+                                 (Math.round(ol.sphere.getLength(geom)/1000*100)/100 + ' كم') : 
+                                 (Math.round(ol.sphere.getLength(geom)*100)/100 + ' م');
+                    measureTooltipElement.innerHTML = output;
+                    measureTooltip.setPosition(geom.getLastCoordinate());
+                });
+            });
+            draw.on('drawend', function() {
+                measureTooltipElement.className = 'ol-tooltip ol-tooltip-static';
+                measureTooltip.setOffset([0, -7]);
+                createMeasureTooltip();
+            });
+        }
+        
+        function createMeasureTooltip() {
+            if (measureTooltipElement) measureTooltipElement.parentNode.removeChild(measureTooltipElement);
+            measureTooltipElement = document.createElement('div');
+            measureTooltipElement.className = 'ol-tooltip ol-tooltip-measure';
+            measureTooltip = new ol.Overlay({ element: measureTooltipElement, offset: [0, -15], positioning: 'bottom-center' });
+            map.addOverlay(measureTooltip);
+        }
+
+        map.on('pointermove', function(e) {
+            if (currentTool !== 'identify') { map.getTargetElement().style.cursor = ''; return; }
+            const hit = map.hasFeatureAtPixel(e.pixel);
+            map.getTargetElement().style.cursor = hit ? 'pointer' : '';
+        });
+
+    </script>
+</body>
+</html>
